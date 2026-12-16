@@ -15,23 +15,34 @@ def interpretation_agent(state: SchedulingState):
         "negotiation_round": 0
     }
 def scheduler_agent(state: SchedulingState):
-    result = schedule_orders(state["orders"], horizon=50)
+    result = schedule_orders(state["orders"])
 
     if result["feasible"]:
         return {
             "feasible": True,
-            "schedule": result["schedule"]
+            "schedule": result["schedule"],
+            "reason": "All orders meet their deadlines without machine overlaps.",
+            "proposal": {}
         }
 
     return {
         "feasible": False,
-        "reason": result["reason"]
+        "reason": result["reason"],
+        "schedule": [],
+        "proposal": {}
     }
 def negotiation_agent(state: SchedulingState):
     proposal = negotiate(
-        order=state["orders"][0],
+        orders=state["orders"],
         infeasible_reason=state["reason"]
     )
+
+    if proposal.get("updated_orders"):
+        verification = schedule_orders(proposal["updated_orders"])
+        if not verification["feasible"]:
+            raise RuntimeError("Proposed deadline change failed scheduler verification")
+        proposal["verified_feasible"] = True
+        proposal["verified_schedule"] = verification["schedule"]
 
     return {
         "proposal": proposal,
