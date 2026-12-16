@@ -1,3 +1,4 @@
+import json
 import streamlit as st
 from orchestration.graph import app as scheduling_graph
 from agents.agents import apply_suggested_change
@@ -95,10 +96,13 @@ if st.button("Run Scheduler"):
     if not user_input.strip():
         st.warning("Please enter order details.")
     else:
-        st.session_state.state = {"user_input": user_input}
-        st.session_state.result = scheduling_graph.invoke(
-            st.session_state.state
-        )
+        try:
+            new_result = scheduling_graph.invoke({"user_input": user_input})
+        except ValueError as exc:
+            st.error(str(exc))
+        else:
+            st.session_state.state = new_result
+            st.session_state.result = new_result
 
 if st.session_state.result:
     result = st.session_state.result
@@ -160,38 +164,29 @@ if st.session_state.result:
         if not updated_input.strip():
             st.warning("Please enter updated order details.")
         else:
-            with st.spinner("Re-running scheduler with updated input..."):
-                # Preserve previous result for comparison
-                st.session_state.previous_result = result
-
-                # Update state
-                st.session_state.state["user_input"] = updated_input
-
-                # Re-run LangGraph
-                st.session_state.last_result = scheduling_graph.invoke(
-                    st.session_state.state
-                )
-
-            st.success("✅ Scheduler re-run completed")
-
-            st.divider()
-
-            # ---------- Updated Result ----------
-            updated_result = st.session_state.last_result
-
-            st.subheader("📌 Updated Result")
-
-            if updated_result.get("feasible"):
-                st.success("🎉 Updated schedule is feasible")
-                st.json(updated_result["schedule"])
-
-                st.subheader("📊 Updated Gantt Chart")
-                fig = plot_gantt(updated_result["schedule"])
-                st.plotly_chart(fig, use_container_width=True)
-
+            # Include every existing order so a partial edit is not a new request.
+            retry_input = (
+                "Update the existing orders below using the requested change. "
+                "Return every existing order with the same order_id. Preserve "
+                "all fields unless explicitly changed. Do not drop any orders.\n"
+                f"Existing orders: {json.dumps(result['orders'])}\n"
+                f"Requested change: {updated_input}"
+            )
+            try:
+                with st.spinner("Re-running scheduler with updated orders..."):
+                    updated_result = scheduling_graph.invoke({"user_input": retry_input})
+                    original_ids = sorted(o["order_id"] for o in result["orders"])
+                    updated_ids = sorted(o["order_id"] for o in updated_result.get("orders", []))
+                    if original_ids != updated_ids:
+                        raise ValueError(
+                            "The update did not preserve all existing orders. "
+                            "Specify the order ID and change, or use Apply Suggested Change."
+                        )
+            except ValueError as exc:
+                st.error(str(exc))
             else:
-                st.error("❌ Still infeasible after update")
-                st.write(updated_result.get("reason", "Unknown"))
-
-                st.subheader("🤝 New Negotiation Suggestion")
-                st.json(updated_result.get("proposal", {}))
+                st.session_state.previous_result = result
+                st.session_state.state = updated_result
+                st.session_state.result = updated_result
+                st.session_state.last_result = updated_result
+                st.rerun()

@@ -8,4 +8,4 @@ class OrderSchema(BaseModel):
     priority: int = Field(..., ge=1, le=5, description="Priority from 1 (low) to 5 (high)")
 
 class OrdersPayload(BaseModel):
-    orders: List[OrderSchema]
+    orders: List[OrderSchema] = Field(..., min_length=1)

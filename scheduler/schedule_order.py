@@ -1,6 +1,8 @@
 from ortools.sat.python import cp_model
 
 def schedule_orders(orders, horizon=100):
+    if not orders:
+        raise ValueError("No orders were extracted. Please provide order details.")
     # Total work bounds a serial schedule for jobs available at time 0.
     horizon = max(horizon, sum(order["processing_time"] for order in orders))
     model = cp_model.CpModel()
