@@ -1,3 +1,4 @@
+from copy import deepcopy
 from orchestration.state import SchedulingState
 from scheduler.schedule_order import schedule_orders
 from helpers.interpret import interpret_order
@@ -48,6 +49,19 @@ def negotiation_agent(state: SchedulingState):
         "proposal": proposal,
         "negotiation_round": state["negotiation_round"] + 1
     }
+
+
+def apply_suggested_change(state: SchedulingState):
+    """Apply the reviewed structured proposal without calling the LLM again."""
+    proposal = state.get("proposal", {})
+    if not proposal.get("verified_feasible") or not proposal.get("updated_orders"):
+        raise ValueError("No verified suggestion is available to apply.")
+    updated_state = deepcopy(state)
+    updated_state["orders"] = deepcopy(proposal["updated_orders"])
+    updated_state.update(scheduler_agent(updated_state))
+    if not updated_state["feasible"]:
+        raise ValueError("The suggested change no longer produces a feasible schedule.")
+    return updated_state
 
 
 def user_update_agent(state: SchedulingState):

@@ -1,5 +1,6 @@
 import streamlit as st
 from orchestration.graph import app as scheduling_graph
+from agents.agents import apply_suggested_change
 import plotly.express as px
 import pandas as pd
 
@@ -121,6 +122,22 @@ if st.session_state.result:
 
     st.subheader("🤝 Negotiation Suggestion")
     st.json(result.get("proposal", {}))
+
+    proposal = result.get("proposal", {})
+    if (not result.get("feasible") and proposal.get("verified_feasible")
+            and proposal.get("updated_orders")):
+        if st.button("Apply Suggested Change", key="apply_suggestion"):
+            try:
+                with st.spinner("Applying suggestion and checking the schedule..."):
+                    updated_result = apply_suggested_change(result)
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                st.session_state.previous_result = result
+                st.session_state.state = updated_result
+                st.session_state.result = updated_result
+                st.session_state.last_result = updated_result
+                st.rerun()
 
     st.divider()
 
